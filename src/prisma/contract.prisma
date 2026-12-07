@@ -1,0 +1,28 @@
+// use prisma-8
+model User {
+  id        Uuid      @id @onCreate(uuid(7))
+  firstName String
+  lastName  String
+  email     String    @unique
+  password  String?
+
+  role      Role      @default(USER)
+  status    Status    @default(PENDING_VERIFICATION)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @onCreate(now()) @onUpdate(now())
+  deletedAt DateTime?
+
+  @@map("users")
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+enum Status {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+}
