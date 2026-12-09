@@ -1,10 +1,10 @@
 import {
-  defineConfig as ormConfig,
-  postgres18,
-  postgresDriver,
+    defineConfig as ormConfig,
+    postgres18,
+    postgresDriver,
 } from "@prisma/orm-postgres/config";
 import { definePrismaConfig } from "prisma/config";
-import { config } from "./src/config/index.js";
+import { config } from "./src/common/config.js";
 
 export default definePrismaConfig({
     orm: ormConfig({

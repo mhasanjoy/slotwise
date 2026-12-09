@@ -1,13 +1,47 @@
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Cookies, Post, Res } from "@nestjs/common";
+import { HttpAdapterHost } from "@nestjs/core";
+import type { Response } from "express";
 import { AuthService } from "./auth.service.js";
+import { LoginDto } from "./dto/login.dto.js";
 import { RegisterDto } from "./dto/register.dto.js";
 
 @Controller("auth")
 export class AuthController {
-    constructor(private readonly authService: AuthService) {}
+    constructor(
+        private readonly authService: AuthService,
+        private readonly adapterHost: HttpAdapterHost,
+    ) {}
 
     @Post("register")
-    register(@Body() registerDto: RegisterDto) {
-        return this.authService.register(registerDto);
+    async register(@Body() registerDto: RegisterDto) {
+        return await this.authService.register(registerDto);
+    }
+
+    @Post("login")
+    async login(
+        @Body() loginDto: LoginDto,
+        @Res({ passthrough: true }) res: Response,
+    ) {
+        const { accessToken, refreshToken } =
+            await this.authService.login(loginDto);
+
+        this.adapterHost.httpAdapter.setCookie(
+            res,
+            "refreshToken",
+            refreshToken,
+            {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === "production",
+                sameSite: "strict",
+                maxAge: 30 * 24 * 60 * 60,
+            },
+        );
+
+        return { accessToken };
+    }
+
+    @Post("refresh-token")
+    refreshToken(@Cookies() cookies: Record<string, string>) {
+        return this.authService.refreshToken(cookies.refreshToken);
     }
 }

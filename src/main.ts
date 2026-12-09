@@ -1,9 +1,9 @@
 import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module.js";
+import { config } from "./common/config.js";
 import { TrimPipe } from "./common/pipes/trim.pipe.js";
 import { ResponseInterceptor } from "./common/response.interceptor.js";
-import { config } from "./config/index.js";
 
 async function bootstrap() {
     const app = await NestFactory.create(AppModule);

@@ -19,4 +19,6 @@ export const config = Object.freeze({
     PORT: Number(optionalEnv("PORT", "3000")),
     DATABASE_URL: requiredEnv("DATABASE_URL"),
     BCRYPT_SALT_ROUNDS: Number(optionalEnv("BCRYPT_SALT_ROUNDS", "12")),
+    ACCESS_TOKEN_SECRET: requiredEnv("ACCESS_TOKEN_SECRET"),
+    REFRESH_TOKEN_SECRET: requiredEnv("REFRESH_TOKEN_SECRET"),
 });
