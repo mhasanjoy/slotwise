@@ -6,14 +6,16 @@ import {
 } from "@nestjs/common";
 import { AuthModule } from "./auth/auth.module.js";
 import { RequestLoggerMiddleware } from "./common/middlewares/request-logger.middleware.js";
+import { ConfigModule } from "./config/config.module.js";
+import { MailModule } from "./mail/mail.module.js";
 
 @Module({
-    imports: [AuthModule],
+    imports: [ConfigModule, AuthModule, MailModule],
 })
 export class AppModule implements NestModule {
     configure(consumer: MiddlewareConsumer) {
         consumer.apply(RequestLoggerMiddleware).forRoutes({
-            path: "*",
+            path: "{*path}",
             method: RequestMethod.ALL,
         });
     }

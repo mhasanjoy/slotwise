@@ -3,8 +3,8 @@ import {
     postgres18,
     postgresDriver,
 } from "@prisma/orm-postgres/config";
+import "dotenv/config";
 import { definePrismaConfig } from "prisma/config";
-import { config } from "./src/common/config.js";
 
 export default definePrismaConfig({
     orm: ormConfig({
@@ -13,7 +13,7 @@ export default definePrismaConfig({
             requiredCapabilities: [...postgres18, ...postgresDriver],
         },
         db: {
-            connection: config.DATABASE_URL,
+            connection: process.env.DATABASE_URL,
         },
     }),
 });

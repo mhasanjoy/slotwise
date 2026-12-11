@@ -1,20 +1,33 @@
 import {
+    BadRequestException,
     ConflictException,
     Injectable,
-    NotFoundException,
-    UnauthorizedException,
+    Logger,
 } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import bcrypt from "bcrypt";
-import { config } from "../common/config.js";
-import { generateJwtToken, verifyToken } from "../common/utils/jwt.js";
+import { generateCryptoToken, hashCryptoToken } from "../common/utils/token.js";
+import { MailService } from "../mail/mail.service.js";
 import { db } from "../prisma/db.js";
-import { LoginDto } from "./dto/login.dto.js";
 import { RegisterDto } from "./dto/register.dto.js";
 
 @Injectable()
 export class AuthService {
+    private readonly logger = new Logger(AuthService.name);
+
+    constructor(
+        private readonly configService: ConfigService,
+        private readonly mailService: MailService,
+    ) {}
+
     async register(registerDto: RegisterDto) {
+        const token = generateCryptoToken();
+        let newUser: { email: string };
+
         try {
+            const saltRounds =
+                this.configService.getOrThrow<string>("bcrypt.saltRounds");
+
             const existingUser = await db.orm.public.User.select("id").first({
                 email: registerDto.email.toLowerCase(),
             });
@@ -25,7 +38,7 @@ export class AuthService {
 
             const hashedPassword = await bcrypt.hash(
                 registerDto.password,
-                config.BCRYPT_SALT_ROUNDS,
+                saltRounds,
             );
 
             const user = {
@@ -35,93 +48,157 @@ export class AuthService {
                 password: hashedPassword,
             };
 
-            const createdUser = await db.orm.public.User.create(user);
-            const { password, ...newUser } = createdUser;
-
-            return newUser;
+            newUser = await db.orm.public.User.select("email").create({
+                ...user,
+                tokens: (t) =>
+                    t.create({
+                        type: "EMAIL_VERIFICATION",
+                        tokenHash: hashCryptoToken(token),
+                        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+                    }),
+            });
         } catch (error) {
-            console.error(error);
+            this.logger.error(error);
             throw error;
         }
+
+        this.mailService
+            .sendVerificationEmail(newUser.email, token)
+            .catch((err) =>
+                this.logger.error("Verification email failed", err),
+            );
+
+        return {
+            message:
+                "Registration successful. Check your email to verify your account.",
+        };
     }
 
-    async login(loginDto: LoginDto) {
+    async verifyEmail(token: string) {
         try {
-            const user = await db.orm.public.User.select(
+            const tokenHash = hashCryptoToken(token);
+
+            const userToken = await db.orm.public.UserToken.select(
                 "id",
-                "email",
-                "password",
-                "role",
-            ).first({ email: loginDto.email });
+                "userId",
+                "type",
+                "expiresAt",
+            ).first({
+                tokenHash,
+                usedAt: null,
+            });
 
-            if (!user) {
-                throw new NotFoundException("User not found!");
+            if (
+                !userToken ||
+                userToken.type !== "EMAIL_VERIFICATION" ||
+                userToken.expiresAt < new Date()
+            ) {
+                throw new BadRequestException(
+                    "Invalid or expired email verification link.",
+                );
             }
 
-            if (!user.password) {
-                throw new UnauthorizedException("Invalid email or password!");
-            }
+            await db.transaction(async (tx) => {
+                await tx.orm.public.User.where({
+                    id: userToken.userId,
+                }).update({
+                    status: "ACTIVE",
+                    emailVerifiedAt: new Date(),
+                });
 
-            const isPasswordVerified = await bcrypt.compare(
-                loginDto.password,
-                user.password,
-            );
+                await tx.orm.public.UserToken.where({
+                    id: userToken.id,
+                }).update({
+                    usedAt: new Date(),
+                });
+            });
 
-            if (!isPasswordVerified) {
-                throw new UnauthorizedException("Invalid email or password!");
-            }
-
-            const payload = {
-                id: user.id,
-                email: user.email,
-                role: user.role,
+            return {
+                message: "Your account have been verified successfully!",
             };
-
-            const accessToken = generateJwtToken(
-                payload,
-                config.ACCESS_TOKEN_SECRET,
-                { expiresIn: "10m" },
-            );
-
-            const refreshToken = generateJwtToken(
-                payload,
-                config.REFRESH_TOKEN_SECRET,
-                { expiresIn: "30d" },
-            );
-
-            return { accessToken, refreshToken };
         } catch (error) {
-            console.error(error);
+            this.logger.error(error);
             throw error;
         }
     }
 
-    refreshToken(refreshToken: string) {
-        try {
-            if (!refreshToken) {
-                throw new UnauthorizedException("Refresh token is required");
-            }
+    // async login(loginDto: LoginDto) {
+    //     try {
+    //         const user = await db.orm.public.User.select(
+    //             "id",
+    //             "email",
+    //             "password",
+    //             "role",
+    //         ).first({ email: loginDto.email });
 
-            const { id, email, role } = verifyToken(
-                refreshToken,
-                config.REFRESH_TOKEN_SECRET,
-            );
+    //         if (!user) {
+    //             throw new NotFoundException("User not found!");
+    //         }
 
-            const payload = {
-                id,
-                email,
-                role,
-            };
+    //         if (!user.password) {
+    //             throw new UnauthorizedException("Invalid email or password!");
+    //         }
 
-            const accessToken = generateJwtToken(
-                payload,
-                config.ACCESS_TOKEN_SECRET,
-                { expiresIn: "10m" },
-            );
+    //         const isPasswordVerified = await bcrypt.compare(
+    //             loginDto.password,
+    //             user.password,
+    //         );
 
-            return accessToken;
-        } catch (error) {
-            throw new UnauthorizedException("Invalid or expired refresh token");
-        }
-    }
+    //         if (!isPasswordVerified) {
+    //             throw new UnauthorizedException("Invalid email or password!");
+    //         }
+
+    //         const payload = {
+    //             id: user.id,
+    //             email: user.email,
+    //             role: user.role,
+    //         };
+
+    //         const accessToken = generateJwtToken(
+    //             payload,
+    //             config.ACCESS_TOKEN_SECRET,
+    //             { expiresIn: "10m" },
+    //         );
+
+    //         const refreshToken = generateJwtToken(
+    //             payload,
+    //             config.REFRESH_TOKEN_SECRET,
+    //             { expiresIn: "30d" },
+    //         );
+
+    //         return { accessToken, refreshToken };
+    //     } catch (error) {
+    //         console.error(error);
+    //         throw error;
+    //     }
+    // }
+
+    // refreshToken(refreshToken: string) {
+    //     try {
+    //         if (!refreshToken) {
+    //             throw new UnauthorizedException("Refresh token is required");
+    //         }
+
+    //         const { id, email, role } = verifyToken(
+    //             refreshToken,
+    //             config.REFRESH_TOKEN_SECRET,
+    //         );
+
+    //         const payload = {
+    //             id,
+    //             email,
+    //             role,
+    //         };
+
+    //         const accessToken = generateJwtToken(
+    //             payload,
+    //             config.ACCESS_TOKEN_SECRET,
+    //             { expiresIn: "10m" },
+    //         );
+
+    //         return accessToken;
+    //     } catch (error) {
+    //         throw new UnauthorizedException("Invalid or expired refresh token");
+    //     }
+    // }
 }

@@ -1,7 +1,7 @@
 import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import "dotenv/config";
 import { AppModule } from "./app.module.js";
-import { config } from "./common/config.js";
 import { TrimPipe } from "./common/pipes/trim.pipe.js";
 import { ResponseInterceptor } from "./common/response.interceptor.js";
 
@@ -21,7 +21,7 @@ async function bootstrap() {
 
     app.useGlobalInterceptors(new ResponseInterceptor());
 
-    await app.listen(config.PORT);
+    await app.listen(Number(process.env.PORT) || 3000);
 }
 
 await bootstrap();
