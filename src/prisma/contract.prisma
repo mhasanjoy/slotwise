@@ -1,17 +1,17 @@
 // use prisma-8
 model User {
-  id              Uuid      @id @onCreate(uuid(7))
+  id              Uuid        @id @onCreate(uuid(7))
   firstName       String
   lastName        String
-  email           String    @unique
+  email           String      @unique
   password        String?
 
-  role            Role      @default(USER)
-  status          Status    @default(PENDING_VERIFICATION)
+  role            Role        @default(USER)
+  status          Status      @default(PENDING_VERIFICATION)
   emailVerifiedAt DateTime?
 
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @onCreate(now()) @onUpdate(now())
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @onCreate(now()) @onUpdate(now())
   deletedAt       DateTime?
 
   tokens          UserToken[]
@@ -50,4 +50,20 @@ model UserToken {
 enum UserTokenType {
   EMAIL_VERIFICATION
   PASSWORD_RESET
+}
+
+model RefreshToken {
+  id        Uuid      @id @onCreate(uuid(7))
+  userId    Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  revokedAt DateTime?
+
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("refresh_tokens")
 }
