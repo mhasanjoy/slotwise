@@ -7,14 +7,17 @@ import {
     UnauthorizedException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import bcrypt from "bcrypt";
 import { isUniqueViolation } from "../common/helpers/db-errors.js";
+import { PasswordService } from "../common/services/password.service.js";
 import { generateJwtToken } from "../common/utils/jwt.js";
 import { generateCryptoToken, hashCryptoToken } from "../common/utils/token.js";
 import { MailService } from "../mail/mail.service.js";
 import { db } from "../prisma/db.js";
+import { ChangePasswordDto } from "./dto/change-password.dto.js";
+import { ForgotPasswordDto } from "./dto/forgot-password.dto.js";
 import { LoginDto } from "./dto/login.dto.js";
 import { RegisterDto } from "./dto/register.dto.js";
+import { ResetPasswordDto } from "./dto/reset-password.dto.js";
 import { VerifyEmailDto } from "./dto/verify-email.dto.js";
 
 @Injectable()
@@ -24,6 +27,7 @@ export class AuthService {
     constructor(
         private readonly configService: ConfigService,
         private readonly mailService: MailService,
+        private readonly passwordService: PasswordService,
     ) {}
 
     async register(registerDto: RegisterDto) {
@@ -31,12 +35,8 @@ export class AuthService {
         let newUser: { email: string };
 
         try {
-            const saltRounds =
-                this.configService.getOrThrow<string>("bcrypt.saltRounds");
-
-            const hashedPassword = await bcrypt.hash(
+            const hashedPassword = await this.passwordService.hash(
                 registerDto.password,
-                saltRounds,
             );
 
             const user = {
@@ -212,7 +212,7 @@ export class AuthService {
                 throw new UnauthorizedException("Invalid email or password!");
             }
 
-            const isPasswordVerified = await bcrypt.compare(
+            const isPasswordVerified = await this.passwordService.verify(
                 loginDto.password,
                 user.password,
             );
@@ -399,6 +399,197 @@ export class AuthService {
             }).updateAll({
                 revokedAt: new Date(),
             });
+        } catch (error) {
+            this.logger.error(error);
+            throw error;
+        }
+    }
+
+    async forgotPassword(forgotPasswordDto: ForgotPasswordDto): Promise<void> {
+        const token = generateCryptoToken();
+
+        try {
+            const user = await db.orm.public.User.select("id", "email").first({
+                email: forgotPasswordDto.email,
+                status: "ACTIVE",
+                deletedAt: null,
+            });
+
+            if (!user) return; // same response as success
+
+            const recent = await db.orm.public.UserToken.select("id")
+                .where((ut) =>
+                    ut.createdAt.gte(new Date(Date.now() - 15 * 60 * 1000)),
+                )
+                .first({ userId: user.id, type: "PASSWORD_RESET" });
+
+            if (recent) return;
+
+            await db.transaction(async (tx) => {
+                // Only the newest link should work
+                await tx.orm.public.UserToken.where({
+                    userId: user.id,
+                    type: "PASSWORD_RESET",
+                    usedAt: null,
+                }).updateAll({ usedAt: new Date() });
+
+                await tx.orm.public.UserToken.create({
+                    userId: user.id,
+                    type: "PASSWORD_RESET",
+                    tokenHash: hashCryptoToken(token),
+                    expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+                });
+            });
+
+            // After commit, not awaited
+            this.mailService
+                .sendPasswordResetEmail(user.email, token)
+                .catch((err) =>
+                    this.logger.error("Password reset email failed: ", err),
+                );
+        } catch (error) {
+            this.logger.error(error);
+            throw error;
+        }
+    }
+
+    async resetPassword(resetPasswordDto: ResetPasswordDto): Promise<void> {
+        const tokenHash = hashCryptoToken(resetPasswordDto.token);
+
+        // Hash before the transaction: bcrypt is slow, don't hold it open
+        const newHashedPassword = await this.passwordService.hash(
+            resetPasswordDto.newPassword,
+        );
+
+        let email: string = "";
+
+        try {
+            await db.transaction(async (tx) => {
+                const now = new Date();
+
+                // Atomic claim: only one request can flip usedAt from null
+                const claimed = await tx.orm.public.UserToken.where({
+                    tokenHash,
+                    type: "PASSWORD_RESET",
+                    usedAt: null,
+                }).update({ usedAt: now });
+
+                // Expiry checked on the claimed row; throwing rolls the claim back
+                if (!claimed || claimed.expiresAt <= now) {
+                    throw new BadRequestException(
+                        "Invalid or expired reset link.",
+                    );
+                }
+
+                const user = await tx.orm.public.User.where({
+                    id: claimed.userId,
+                    status: "ACTIVE",
+                    deletedAt: null,
+                }).update({ password: newHashedPassword });
+
+                if (!user) {
+                    throw new BadRequestException(
+                        "Invalid or expired reset link.",
+                    );
+                }
+
+                // Everyone gets logged out
+                await tx.orm.public.RefreshToken.where({
+                    userId: claimed.userId,
+                    revokedAt: null,
+                }).updateAll({ revokedAt: now });
+
+                // Invalidate any other outstanding reset links
+                await tx.orm.public.UserToken.where({
+                    userId: claimed.userId,
+                    type: "PASSWORD_RESET",
+                    usedAt: null,
+                }).updateAll({ usedAt: now });
+
+                email = user.email;
+            });
+        } catch (error) {
+            this.logger.error(error);
+            throw error;
+        }
+
+        this.mailService
+            .sendPasswordChangedEmail(email)
+            .catch((err) =>
+                this.logger.error("Password changed email failed: ", err),
+            );
+    }
+
+    async changePassword(
+        userId: string,
+        changePasswordDto: ChangePasswordDto,
+    ): Promise<void> {
+        try {
+            const user = await db.orm.public.User.select(
+                "id",
+                "email",
+                "password",
+            ).first({
+                id: userId,
+                status: "ACTIVE",
+                deletedAt: null,
+            });
+
+            if (!user) {
+                throw new UnauthorizedException();
+            }
+
+            if (!user.password) {
+                throw new BadRequestException(
+                    "This account has no password. Use forgot password to set one.",
+                );
+            }
+
+            const matches = await this.passwordService.verify(
+                changePasswordDto.currentPassword,
+                user.password,
+            );
+
+            if (!matches)
+                throw new BadRequestException("Current password is incorrect.");
+
+            if (
+                changePasswordDto.currentPassword ===
+                changePasswordDto.newPassword
+            ) {
+                throw new BadRequestException(
+                    "New password must be different.",
+                );
+            }
+
+            const newHashedPassword = await this.passwordService.hash(
+                changePasswordDto.newPassword,
+            );
+
+            await db.transaction(async (tx) => {
+                // Compare-and-set on the old hash: a concurrent change can't be overwritten
+                const updated = await tx.orm.public.User.where({
+                    id: userId,
+                    password: user.password,
+                }).update({ password: newHashedPassword });
+
+                if (!updated) {
+                    throw new BadRequestException(
+                        "Password was changed concurrently. Try again.",
+                    );
+                }
+
+                await tx.orm.public.RefreshToken.where({
+                    userId,
+                    revokedAt: null,
+                }).updateAll({ revokedAt: new Date() });
+            });
+
+            this.mailService
+                .sendPasswordChangedEmail(user.email)
+                .catch((err) =>
+                    this.logger.error("Password changed email failed: ", err),
+                );
         } catch (error) {
             this.logger.error(error);
             throw error;

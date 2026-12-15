@@ -1,4 +1,5 @@
-import { IsEmail, IsNotEmpty, IsString, MinLength } from "class-validator";
+import { IsEmail, IsNotEmpty, IsString } from "class-validator";
+import { Password } from "../../common/decorators/password.decorator.js";
 
 export class RegisterDto {
     @IsString()
@@ -13,7 +14,6 @@ export class RegisterDto {
     @IsNotEmpty()
     email: string;
 
-    @IsString()
-    @MinLength(8)
+    @Password()
     password: string;
 }
