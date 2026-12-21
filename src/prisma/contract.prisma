@@ -4,10 +4,10 @@ model User {
   firstName       String
   lastName        String
   email           String      @unique
-  password        String?
+  passwordHash    String?
 
-  role            Role        @default(USER)
-  status          Status      @default(PENDING_VERIFICATION)
+  profileImageUrl String?
+  status          UserStatus  @default(PENDING_VERIFICATION)
   emailVerifiedAt DateTime?
 
   createdAt       DateTime    @default(now())
@@ -19,12 +19,7 @@ model User {
   @@map("users")
 }
 
-enum Role {
-  ADMIN
-  USER
-}
-
-enum Status {
+enum UserStatus {
   PENDING_VERIFICATION
   ACTIVE
   SUSPENDED
@@ -65,5 +60,6 @@ model RefreshToken {
   createdAt DateTime  @default(now())
 
   @@index([userId])
+  @@index([expiresAt])
   @@map("refresh_tokens")
 }

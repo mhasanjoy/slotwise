@@ -19,4 +19,8 @@ export const envValidationSchema = Joi.object({
     MAIL_FROM: Joi.string().required(),
 
     ACCESS_TOKEN_SECRET: Joi.string().min(32).required(),
+
+    CLOUDINARY_CLOUD_NAME: Joi.string().required(),
+    CLOUDINARY_API_KEY: Joi.string().required(),
+    CLOUDINARY_API_SECRET: Joi.string().required(),
 });

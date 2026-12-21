@@ -3,10 +3,18 @@ import {
     Controller,
     Cookies,
     CookieSerializeOptions,
+    HttpCode,
     Post,
     Res,
+    UploadedFile,
+    UseGuards,
 } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
+import type { AuthUser } from "../common/decorators/current-user.decorator.js";
+import { CurrentUser } from "../common/decorators/current-user.decorator.js";
+import { ImageUpload } from "../common/decorators/image-upload.decorator.js";
+import { JwtAuthGuard } from "../common/guards/jwt-auth.guard.js";
+import { ImageFilePipe } from "../common/pipes/image-file.pipe.js";
 import { REFRESH_COOKIE, refreshCookieOptions } from "./auth.constants.js";
 import { AuthService } from "./auth.service.js";
 import { ChangePasswordDto } from "./dto/change-password.dto.js";
@@ -36,18 +44,26 @@ export class AuthController {
     };
 
     @Post("register")
-    async register(@Body() registerDto: RegisterDto) {
-        return await this.authService.register(registerDto);
+    @HttpCode(201)
+    @ImageUpload("profileImage")
+    async register(
+        @Body() dto: RegisterDto,
+        @UploadedFile(new ImageFilePipe({ required: false }))
+        file?: Express.Multer.File,
+    ) {
+        return await this.authService.register(dto, file);
     }
 
     @Post("verify-email")
-    async verifyEmail(@Body("token") verifyEmailDto: VerifyEmailDto) {
-        return await this.authService.verifyEmail(verifyEmailDto);
+    @HttpCode(200)
+    async verifyEmail(@Body() dto: VerifyEmailDto) {
+        return await this.authService.verifyEmail(dto);
     }
 
     @Post("resend-verification")
+    @HttpCode(200)
     async resendVerification(@Body() dto: ResendVerificationDto) {
-        await this.authService.resendVerification(dto.email.toLowerCase());
+        await this.authService.resendVerification(dto);
 
         return {
             message:
@@ -56,12 +72,12 @@ export class AuthController {
     }
 
     @Post("login")
+    @HttpCode(200)
     async login(
-        @Body() loginDto: LoginDto,
+        @Body() dto: LoginDto,
         @Res({ passthrough: true }) res: Response,
     ) {
-        const { accessToken, refreshToken } =
-            await this.authService.login(loginDto);
+        const { accessToken, refreshToken } = await this.authService.login(dto);
 
         this.adapterHost.httpAdapter.setCookie(
             res,
@@ -74,6 +90,7 @@ export class AuthController {
     }
 
     @Post("refresh-token")
+    @HttpCode(200)
     async refreshToken(
         @Cookies() cookies: Record<string, string>,
         @Res({ passthrough: true }) res: Response,
@@ -102,6 +119,7 @@ export class AuthController {
     }
 
     @Post("logout")
+    @HttpCode(200)
     async logout(
         @Cookies() cookies: Record<string, string>,
         @Res({ passthrough: true }) res: Response,
@@ -119,12 +137,14 @@ export class AuthController {
         };
     }
 
+    @UseGuards(JwtAuthGuard)
     @Post("logout-all")
+    @HttpCode(200)
     async logoutAll(
-        @Cookies() cookies: Record<string, string>,
+        @CurrentUser() user: AuthUser,
         @Res({ passthrough: true }) res: Response,
     ) {
-        await this.authService.logoutAll(cookies?.refreshToken);
+        await this.authService.logoutAll(user.id);
 
         this.adapterHost.httpAdapter.clearCookie(
             res,
@@ -138,8 +158,9 @@ export class AuthController {
     }
 
     @Post("forgot-password")
-    async forgotPassword(@Body() forgotPasswordDto: ForgotPasswordDto) {
-        await this.authService.forgotPassword(forgotPasswordDto);
+    @HttpCode(200)
+    async forgotPassword(@Body() dto: ForgotPasswordDto) {
+        await this.authService.forgotPassword(dto);
 
         return {
             message:
@@ -148,19 +169,21 @@ export class AuthController {
     }
 
     @Post("reset-password")
-    async resetPassword(@Body() resetPasswordDto: ResetPasswordDto) {
-        await this.authService.resetPassword(resetPasswordDto);
+    @HttpCode(200)
+    async resetPassword(@Body() dto: ResetPasswordDto) {
+        await this.authService.resetPassword(dto);
 
         return { message: "Password reset successfully. Please log in." };
     }
 
     @Post("change-password")
+    @HttpCode(200)
     async changePassword(
-        // @CurrentUser() user: AuthUser,
+        @CurrentUser() user: AuthUser,
         @Body() dto: ChangePasswordDto,
         @Res({ passthrough: true }) res: Response,
     ) {
-        // await this.authService.changePassword(user.id, dto);
+        await this.authService.changePassword(user.id, dto);
 
         // All refresh tokens are revoked, so drop this device's cookie too
         this.adapterHost.httpAdapter.clearCookie(

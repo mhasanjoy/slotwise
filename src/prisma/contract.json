@@ -21,20 +21,7 @@
     "namespaces": {
       "public": {
         "enum": {
-          "Role": {
-            "codecId": "pg/text@1",
-            "members": [
-              {
-                "name": "ADMIN",
-                "value": "ADMIN"
-              },
-              {
-                "name": "USER",
-                "value": "USER"
-              }
-            ]
-          },
-          "Status": {
+          "UserStatus": {
             "codecId": "pg/text@1",
             "members": [
               {
@@ -236,24 +223,18 @@
                   "kind": "scalar"
                 }
               },
-              "password": {
+              "passwordHash": {
                 "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
-              "role": {
-                "nullable": false,
+              "profileImageUrl": {
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
-                },
-                "valueSet": {
-                  "entityKind": "enum",
-                  "entityName": "Role",
-                  "namespaceId": "public",
-                  "plane": "domain"
                 }
               },
               "status": {
@@ -264,7 +245,7 @@
                 },
                 "valueSet": {
                   "entityKind": "enum",
-                  "entityName": "Status",
+                  "entityName": "UserStatus",
                   "namespaceId": "public",
                   "plane": "domain"
                 }
@@ -320,11 +301,11 @@
                 "lastName": {
                   "column": "lastName"
                 },
-                "password": {
-                  "column": "password"
+                "passwordHash": {
+                  "column": "passwordHash"
                 },
-                "role": {
-                  "column": "role"
+                "profileImageUrl": {
+                  "column": "profileImageUrl"
                 },
                 "status": {
                   "column": "status"
@@ -538,6 +519,14 @@
               "indexes": [
                 {
                   "columns": [
+                    "expiresAt"
+                  ],
+                  "name": "refresh_tokens_expiresAt_idx_6b6b8c10",
+                  "prefix": "refresh_tokens_expiresAt_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "userId"
                   ],
                   "name": "refresh_tokens_userId_idx_a489d58a",
@@ -687,11 +676,6 @@
             "users": {
               "checks": [
                 {
-                  "expression": "\"role\" IN ('ADMIN', 'USER')",
-                  "name": "users_role_check_5b1978b5",
-                  "prefix": "users_role_check"
-                },
-                {
                   "expression": "\"status\" IN ('PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED')",
                   "name": "users_status_check_c9b91b5d",
                   "prefix": "users_status_check"
@@ -746,25 +730,15 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
-                "password": {
+                "passwordHash": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": true
                 },
-                "role": {
+                "profileImageUrl": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "default": {
-                    "kind": "literal",
-                    "value": "USER"
-                  },
-                  "nullable": false,
-                  "valueSet": {
-                    "entityKind": "valueSet",
-                    "entityName": "Role",
-                    "namespaceId": "public",
-                    "plane": "storage"
-                  }
+                  "nullable": true
                 },
                 "status": {
                   "codecId": "pg/text@1",
@@ -776,7 +750,7 @@
                   "nullable": false,
                   "valueSet": {
                     "entityKind": "valueSet",
-                    "entityName": "Status",
+                    "entityName": "UserStatus",
                     "namespaceId": "public",
                     "plane": "storage"
                   }
@@ -807,14 +781,7 @@
             }
           },
           "valueSet": {
-            "Role": {
-              "kind": "valueSet",
-              "values": [
-                "ADMIN",
-                "USER"
-              ]
-            },
-            "Status": {
+            "UserStatus": {
               "kind": "valueSet",
               "values": [
                 "PENDING_VERIFICATION",
@@ -835,7 +802,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "0b38defb1efb99869a635595c8421ff75d2096962c014a861c5a13d3305c96b7"
+    "storageHash": "00ec80d49c8fba2c72829652a90987e3e25edce25a7b1572138aa4a7fd3bac91"
   },
   "execution": {
     "executionHash": "2ea5902d2354adfa509e2fe0f62a2c269d364adacb1d9269766569635bd4e22a",

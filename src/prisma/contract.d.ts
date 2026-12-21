@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'0b38defb1efb99869a635595c8421ff75d2096962c014a861c5a13d3305c96b7'>;
+  StorageHashBase<'00ec80d49c8fba2c72829652a90987e3e25edce25a7b1572138aa4a7fd3bac91'>;
 export type ExecutionHash =
   ExecutionHashBase<'2ea5902d2354adfa509e2fe0f62a2c269d364adacb1d9269766569635bd4e22a'>;
 export type ProfileHash =
@@ -274,7 +274,6 @@ type FieldTypeOverrides = {
   readonly public: {
     readonly models: {
       readonly User: {
-        readonly role: { readonly output: 'ADMIN' | 'USER'; readonly input: 'ADMIN' | 'USER' };
         readonly status: {
           readonly output: 'PENDING_VERIFICATION' | 'ACTIVE' | 'SUSPENDED';
           readonly input: 'PENDING_VERIFICATION' | 'ACTIVE' | 'SUSPENDED';
@@ -314,7 +313,6 @@ type ColumnTypeOverrides = {
       };
     };
     readonly users: {
-      readonly role: { readonly output: 'ADMIN' | 'USER'; readonly input: 'ADMIN' | 'USER' };
       readonly status: {
         readonly output: 'PENDING_VERIFICATION' | 'ACTIVE' | 'SUSPENDED';
         readonly input: 'PENDING_VERIFICATION' | 'ACTIVE' | 'SUSPENDED';
@@ -357,8 +355,8 @@ export namespace Models {
     firstName: FieldOutputTypes['public']['User']['firstName'];
     id: FieldOutputTypes['public']['User']['id'];
     lastName: FieldOutputTypes['public']['User']['lastName'];
-    password: FieldOutputTypes['public']['User']['password'];
-    role: FieldOutputTypes['public']['User']['role'];
+    passwordHash: FieldOutputTypes['public']['User']['passwordHash'];
+    profileImageUrl: FieldOutputTypes['public']['User']['profileImageUrl'];
     status: FieldOutputTypes['public']['User']['status'];
     updatedAt: FieldOutputTypes['public']['User']['updatedAt'];
     tokens: public_UserToken[];
@@ -456,6 +454,12 @@ type ContractBase = Omit<
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [{ readonly columns: readonly ['tokenHash'] }];
               indexes: readonly [
+                {
+                  readonly name: 'refresh_tokens_expiresAt_idx_6b6b8c10';
+                  readonly prefix: 'refresh_tokens_expiresAt_idx';
+                  readonly columns: readonly ['expiresAt'];
+                  readonly unique: false;
+                },
                 {
                   readonly name: 'refresh_tokens_userId_idx_a489d58a';
                   readonly prefix: 'refresh_tokens_userId_idx';
@@ -612,20 +616,16 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
-                readonly password: {
+                readonly passwordHash: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
-                readonly role: {
+                readonly profileImageUrl: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/text@1', 'USER'>;
-                  };
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly status: {
@@ -653,11 +653,7 @@ type ContractBase = Omit<
             };
           };
           readonly valueSet: {
-            readonly Role: {
-              readonly kind: 'valueSet';
-              readonly values: readonly ['ADMIN', 'USER'];
-            };
-            readonly Status: {
+            readonly UserStatus: {
               readonly kind: 'valueSet';
               readonly values: readonly ['PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED'];
             };
@@ -804,12 +800,12 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly password: {
+              readonly passwordHash: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly role: {
-                readonly nullable: false;
+              readonly profileImageUrl: {
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly status: {
@@ -849,8 +845,8 @@ type ContractBase = Omit<
                 readonly firstName: { readonly column: 'firstName' };
                 readonly id: { readonly column: 'id' };
                 readonly lastName: { readonly column: 'lastName' };
-                readonly password: { readonly column: 'password' };
-                readonly role: { readonly column: 'role' };
+                readonly passwordHash: { readonly column: 'passwordHash' };
+                readonly profileImageUrl: { readonly column: 'profileImageUrl' };
                 readonly status: { readonly column: 'status' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };
@@ -926,14 +922,7 @@ type ContractBase = Omit<
           };
         };
         readonly enum: {
-          readonly Role: {
-            readonly codecId: 'pg/text@1';
-            readonly members: readonly [
-              { readonly name: 'ADMIN'; readonly value: 'ADMIN' },
-              { readonly name: 'USER'; readonly value: 'USER' },
-            ];
-          };
-          readonly Status: {
+          readonly UserStatus: {
             readonly codecId: 'pg/text@1';
             readonly members: readonly [
               { readonly name: 'PENDING_VERIFICATION'; readonly value: 'PENDING_VERIFICATION' },
@@ -950,11 +939,7 @@ type ContractBase = Omit<
           };
         };
         readonly enumMemberTypes?: {
-          readonly Role: readonly [
-            { readonly name: 'ADMIN'; readonly value: 'ADMIN' },
-            { readonly name: 'USER'; readonly value: 'USER' },
-          ];
-          readonly Status: readonly [
+          readonly UserStatus: readonly [
             { readonly name: 'PENDING_VERIFICATION'; readonly value: 'PENDING_VERIFICATION' },
             { readonly name: 'ACTIVE'; readonly value: 'ACTIVE' },
             { readonly name: 'SUSPENDED'; readonly value: 'SUSPENDED' },
