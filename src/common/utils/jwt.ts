@@ -9,6 +9,10 @@ export const generateJwtToken = (
     return jwt.sign(payload, TOKEN_SECRET, options);
 };
 
-export const verifyJwtToken = (token: string, TOKEN_SECRET: jwt.Secret) => {
-    return jwt.verify(token, TOKEN_SECRET) as JwtPayloadType;
+export const verifyJwtToken = (
+    token: string,
+    TOKEN_SECRET: jwt.Secret,
+    options: jwt.VerifyOptions,
+) => {
+    return jwt.verify(token, TOKEN_SECRET, options) as JwtPayloadType;
 };

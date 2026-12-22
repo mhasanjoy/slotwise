@@ -267,16 +267,17 @@ export class AuthService {
                 throw new ForbiddenException("Account is suspended");
             }
 
-            const payload = {
-                id: user.id,
-                email: user.email,
-            };
-
             const accessSecret =
                 this.configService.getOrThrow<string>("jwt.accessSecret");
+            const issuer = this.configService.getOrThrow<string>("jwt.issuer");
+            const audience =
+                this.configService.getOrThrow<string>("jwt.audience");
 
-            const accessToken = generateJwtToken(payload, accessSecret, {
+            const accessToken = generateJwtToken({}, accessSecret, {
                 expiresIn: "15m",
+                issuer,
+                audience,
+                subject: user.id,
             });
 
             const refreshToken = generateCryptoToken();
@@ -339,16 +340,17 @@ export class AuthService {
                 );
             }
 
-            const payload = {
-                id: storedToken.userId,
-                email: user.email,
-            };
-
             const accessSecret =
                 this.configService.getOrThrow<string>("jwt.accessSecret");
+            const issuer = this.configService.getOrThrow<string>("jwt.issuer");
+            const audience =
+                this.configService.getOrThrow<string>("jwt.audience");
 
-            const accessToken = generateJwtToken(payload, accessSecret, {
+            const accessToken = generateJwtToken({}, accessSecret, {
                 expiresIn: "15m",
+                issuer,
+                audience,
+                subject: storedToken.userId,
             });
 
             const newRefreshToken = generateCryptoToken();

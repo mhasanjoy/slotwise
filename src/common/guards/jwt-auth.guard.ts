@@ -5,6 +5,7 @@ import {
     UnauthorizedException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { JwtPayloadType } from "../../auth/auth.interface.js";
 import { db } from "../../prisma/db.js";
 import { verifyJwtToken } from "../utils/jwt.js";
 
@@ -15,6 +16,8 @@ export class JwtAuthGuard implements CanActivate {
     async canActivate(context: ExecutionContext): Promise<boolean> {
         const accessSecret =
             this.configService.getOrThrow<string>("jwt.accessSecret");
+        const issuer = this.configService.getOrThrow<string>("jwt.issuer");
+        const audience = this.configService.getOrThrow<string>("jwt.audience");
         const req = context.switchToHttp().getRequest();
         const header: string | undefined = req.headers["authorization"];
         const token = header?.startsWith("Bearer ") ? header.slice(7) : null;
@@ -23,18 +26,20 @@ export class JwtAuthGuard implements CanActivate {
             throw new UnauthorizedException("Invalid or expired access token");
         }
 
-        let payload: { id: string; email: string };
+        let payload: JwtPayloadType;
 
         try {
-            payload = verifyJwtToken(token, accessSecret);
+            payload = verifyJwtToken(token, accessSecret, {
+                issuer,
+                audience,
+            });
         } catch {
             throw new UnauthorizedException("Invalid or expired access token");
         }
 
         // One cheap query so suspend/delete take effect immediately
         const user = await db.orm.public.User.select("id", "email").first({
-            id: payload.id,
-            email: payload.email,
+            id: payload.sub,
             status: "ACTIVE",
             deletedAt: null,
         });

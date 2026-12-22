@@ -24,6 +24,8 @@ export default () => ({
 
     jwt: {
         accessSecret: process.env.ACCESS_TOKEN_SECRET,
+        issuer: process.env.JWT_ISSUER,
+        audience: process.env.JWT_AUDIENCE,
     },
 
     cloudinary: {
